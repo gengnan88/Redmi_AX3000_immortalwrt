@@ -1,6 +1,11 @@
 name: Build RA81 24.10 (OAF + prplMesh)
 
 on:
+  push:
+    paths:
+      - '.github/workflows/build-ra81-oaf-prplmesh.yml'
+      - 'package/prplmesh/**'
+      - 'package/luci-app-prplmesh/**'
   workflow_dispatch:
     inputs:
       extra_config:
