@@ -1,0 +1,140 @@
+name: Build RA81 24.10 (OAF + prplMesh)
+
+on:
+  workflow_dispatch:
+    inputs:
+      extra_config:
+        description: '额外 CONFIG_* 行（可选）'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ra81-24.10-oaf-prplmesh
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build RA81 24.10 OAF prplMesh
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      FORCE_UNSAFE_CONFIGURE: 1
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+                      /usr/local/share/boost /usr/share/swift
+          sudo apt-get clean
+          df -h /
+
+      - name: Install dependencies
+        run: |
+          sudo bash -c 'bash <(curl -s https://build-scripts.immortalwrt.org/init_build_environment.sh)'
+
+      - name: Update and install feeds
+        run: |
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Configure
+        env:
+          EXTRA_CONFIG: ${{ inputs.extra_config }}
+        run: |
+          set -euo pipefail
+          cat <<'CONFIG_EOF' | sed -E 's/^ +//' > .config
+          CONFIG_TARGET_qualcommax=y
+          CONFIG_TARGET_qualcommax_ipq50xx=y
+          CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_redmi_ax3000=y
+
+          CONFIG_PACKAGE_luci=y
+          CONFIG_PACKAGE_luci-compat=y
+          CONFIG_PACKAGE_luci-i18n-base-zh-cn=y
+          CONFIG_LUCI_LANG_zh_Hans=y
+          CONFIG_PACKAGE_wpad-openssl=y
+
+          CONFIG_PACKAGE_kmod-oaf=y
+          CONFIG_PACKAGE_appfilter=y
+          CONFIG_PACKAGE_luci-app-appfilter=y
+
+          CONFIG_PACKAGE_prplmesh=y
+          CONFIG_PACKAGE_luci-app-prplmesh=y
+          CONFIG_EOF
+          printf '%s\n' "$EXTRA_CONFIG" >> .config
+          make defconfig
+
+          grep -q '^CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_redmi_ax3000=y$' .config
+          for sym in CONFIG_PACKAGE_luci \
+                     CONFIG_PACKAGE_wpad-openssl \
+                     CONFIG_PACKAGE_kmod-oaf \
+                     CONFIG_PACKAGE_appfilter \
+                     CONFIG_PACKAGE_luci-app-appfilter \
+                     CONFIG_PACKAGE_prplmesh \
+                     CONFIG_PACKAGE_luci-app-prplmesh; do
+            grep -q "^${sym}=y$" .config || {
+              echo "::error::$sym was dropped by defconfig" >&2
+              exit 1
+            }
+          done
+
+          echo '=== selected config ==='
+          grep -E '^CONFIG_TARGET_qualcommax|^CONFIG_PACKAGE_(prplmesh|luci-app-prplmesh|luci|luci-compat|luci-app-appfilter|wpad-openssl|kmod-oaf|appfilter)=y$' .config
+          cp .config config-ra81-oaf-prplmesh.txt
+
+      - name: Download
+        run: make -j16 download
+
+      - name: Build tools
+        run: make -j$(nproc) tools/install V=sc
+
+      - name: Build toolchain
+        run: make -j$(nproc) toolchain/install V=sc
+
+      - name: Build firmware
+        run: |
+          set -o pipefail
+          make -j$(nproc) V=sc 2>&1 | tee build-ra81-oaf-prplmesh.log
+
+      - name: Collect images
+        if: success()
+        run: |
+          set -euo pipefail
+          BIN=bin/targets/qualcommax/ipq50xx
+          test -d "$BIN"
+          mkdir -p artifacts
+          cp "$BIN"/*redmi_ax3000* artifacts/
+          cp "$BIN/sha256sums" artifacts/ 2>/dev/null || true
+          cp .config artifacts/config.txt
+          cp build-ra81-oaf-prplmesh.log artifacts/ 2>/dev/null || true
+          (cd artifacts && sha256sum * > SHA256SUMS.txt)
+          ls -lh artifacts
+
+      - name: Upload firmware artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-ra81-24.10-oaf-prplmesh
+          path: artifacts/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload failure logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failure-logs-ra81-oaf-prplmesh
+          path: |
+            build-ra81-oaf-prplmesh.log
+            logs
+          if-no-files-found: ignore
+          retention-days: 14
