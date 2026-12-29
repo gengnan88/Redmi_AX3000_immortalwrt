@@ -48,6 +48,22 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
+      - name: Apply prplMesh Chinese translations
+        run: |
+          test -f i18n/prplmesh/zh_Hans/luci-app-prplmesh.po
+          mkdir -p feeds/custom/luci-app-prplmesh/po/zh_Hans
+          cp i18n/prplmesh/zh_Hans/luci-app-prplmesh.po feeds/custom/luci-app-prplmesh/po/zh_Hans/
+          ls -l feeds/custom/luci-app-prplmesh/po/zh_Hans/
+
+      - name: Replace Argon theme with upstream
+        run: |
+          set -euo pipefail
+          ARGON_DIR=feeds/luci/themes/luci-theme-argon
+          rm -rf "$ARGON_DIR"
+          git clone --depth 1 https://github.com/jerrykuku/luci-theme-argon.git "$ARGON_DIR"
+          git -C "$ARGON_DIR" --no-pager log -1 --format='argon %h  %ci  %s'
+          grep -m1 '^PKG_VERSION:=' "$ARGON_DIR/Makefile"
+
       - name: Patch prplmesh compiler flags
         run: |
           sed -i '/^include \$(INCLUDE_DIR)\/package.mk/i TARGET_CFLAGS += -Wno-error=maybe-uninitialized\nTARGET_CXXFLAGS += -Wno-error=maybe-uninitialized' feeds/custom/net/prplmesh/Makefile
@@ -66,6 +82,8 @@ jobs:
           CONFIG_PACKAGE_luci=y
           CONFIG_PACKAGE_luci-compat=y
           CONFIG_PACKAGE_luci-i18n-base-zh-cn=y
+          CONFIG_PACKAGE_luci-theme-argon=y
+          CONFIG_PACKAGE_luci-i18n-argon-config-zh-cn=y
           CONFIG_LUCI_LANG_zh_Hans=y
           CONFIG_PACKAGE_wpad-openssl=y
 
@@ -75,6 +93,7 @@ jobs:
 
           CONFIG_PACKAGE_prplmesh=y
           CONFIG_PACKAGE_luci-app-prplmesh=y
+          CONFIG_PACKAGE_luci-i18n-prplmesh-zh-cn=y
           CONFIG_EOF
           printf '%s\n' "$EXTRA_CONFIG" >> .config
           make defconfig
@@ -86,7 +105,10 @@ jobs:
                      CONFIG_PACKAGE_appfilter \
                      CONFIG_PACKAGE_luci-app-appfilter \
                      CONFIG_PACKAGE_prplmesh \
-                     CONFIG_PACKAGE_luci-app-prplmesh; do
+                     CONFIG_PACKAGE_luci-app-prplmesh \
+                     CONFIG_PACKAGE_luci-theme-argon \
+                     CONFIG_PACKAGE_luci-i18n-argon-config-zh-cn \
+                     CONFIG_PACKAGE_luci-i18n-prplmesh-zh-cn; do
             grep -q "^${sym}=y$" .config || {
               echo "::error::$sym was dropped by defconfig" >&2
               exit 1
@@ -94,7 +116,7 @@ jobs:
           done
 
           echo '=== selected config ==='
-          grep -E '^CONFIG_TARGET_qualcommax|^CONFIG_PACKAGE_(prplmesh|luci-app-prplmesh|luci|luci-compat|luci-app-appfilter|wpad-openssl|kmod-oaf|appfilter)=y$' .config
+          grep -E '^CONFIG_TARGET_qualcommax|^CONFIG_PACKAGE_(prplmesh|luci-app-prplmesh|luci-theme-argon|luci-i18n-argon-config-zh-cn|luci-i18n-prplmesh-zh-cn|luci|luci-compat|luci-app-appfilter|wpad-openssl|kmod-oaf|appfilter)=y$' .config
           cp .config config-ra81-oaf-prplmesh.txt
 
       - name: Download
