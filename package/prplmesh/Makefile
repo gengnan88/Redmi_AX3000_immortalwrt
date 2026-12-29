@@ -20,7 +20,7 @@ CMAKE_BINARY_SUBDIR:=build-openwrt-stock
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
-include $(TOPDIR)/package/feeds/packages/lang/python/python3-host.mk
+include $(TOPDIR)/feeds/packages/lang/python/python3-host.mk
 
 define Package/prplmesh
   SECTION:=net
