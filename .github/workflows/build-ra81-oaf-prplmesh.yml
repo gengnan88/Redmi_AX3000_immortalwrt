@@ -48,6 +48,11 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
+      - name: Patch prplmesh compiler flags
+        run: |
+          sed -i '/^include \$(INCLUDE_DIR)\/package.mk/i TARGET_CFLAGS += -Wno-error=maybe-uninitialized\nTARGET_CXXFLAGS += -Wno-error=maybe-uninitialized' feeds/custom/net/prplmesh/Makefile
+          grep -n -B2 -A2 'TARGET_CXXFLAGS' feeds/custom/net/prplmesh/Makefile
+
       - name: Configure
         env:
           EXTRA_CONFIG: ${{ inputs.extra_config }}
